@@ -1,0 +1,117 @@
+import pygame
+import math
+
+pygame.init()
+SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600
+screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+pygame.display.set_caption("Tower Defense PBO - Inheritance & Combat")
+clock = pygame.time.Clock()
+
+
+class Tower(pygame.sprite.Sprite):
+    def __init__(self, x, y, color, range_radius, cooldown_time):
+        super().__init__()
+        self.image = pygame.Surface((40, 40), pygame.SRCALPHA)
+        pygame.draw.rect(self.image, color, (0, 0, 40, 40))
+        self.rect = self.image.get_rect(center=(x, y))
+        self.range = range_radius
+        self.cooldown_time = cooldown_time
+        self.last_shot = pygame.time.get_ticks()
+
+    def can_shoot(self):
+        now = pygame.time.get_ticks()
+        if now - self.last_shot > self.cooldown_time:
+            self.last_shot = now
+            return True
+        return False
+
+
+class FastTower(Tower):
+    def __init__(self, x, y):
+        super().__init__(x, y, (0, 100, 255), 150, 500)
+
+
+class BigTower(Tower):
+    def __init__(self, x, y):
+        super().__init__(x, y, (255, 50, 50), 250, 1500)
+
+
+class Bullet(pygame.sprite.Sprite):
+    def __init__(self, start_pos, target_pos):
+        super().__init__()
+        self.image = pygame.Surface((10, 10))
+        self.image.fill((255, 255, 255))
+        self.rect = self.image.get_rect(center=start_pos)
+
+        angle = math.atan2(target_pos[1] - start_pos[1], target_pos[0] - start_pos[0])
+        self.dx = math.cos(angle) * 7
+        self.dy = math.sin(angle) * 7
+
+    def update(self):
+        self.rect.x += self.dx
+        self.rect.y += self.dy
+        if not screen.get_rect().contains(self.rect):
+            self.kill()
+
+
+class Enemy(pygame.sprite.Sprite):
+    def __init__(self):
+        super().__init__()
+        self.image = pygame.Surface((30, 30))
+        self.image.fill((255, 255, 0))
+        self.rect = self.image.get_rect(midleft=(0, SCREEN_HEIGHT // 2))
+        self.hp = 3
+
+    def update(self):
+        self.rect.x += 2
+        if self.hp <= 0 or self.rect.left > SCREEN_WIDTH:
+            self.kill()
+
+
+towers = pygame.sprite.Group()
+enemies = pygame.sprite.Group()
+bullets = pygame.sprite.Group()
+
+SPAWN_ENEMY = pygame.USEREVENT + 1
+pygame.time.set_timer(SPAWN_ENEMY, 2000)
+
+running = True
+while running:
+    screen.fill((30, 30, 30))
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+        if event.type == SPAWN_ENEMY:
+            enemies.add(Enemy())
+
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            mx, my = pygame.mouse.get_pos()
+            if event.button == 1: towers.add(FastTower(mx, my))
+            if event.button == 3: towers.add(BigTower(mx, my))
+
+    for t in towers:
+        for e in enemies:
+            dist = math.hypot(t.rect.centerx - e.rect.centerx, t.rect.centery - e.rect.centery)
+            if dist < t.range and t.can_shoot():
+                bullets.add(Bullet(t.rect.center, e.rect.center))
+
+    hits = pygame.sprite.groupcollide(enemies, bullets, False, True)
+    for enemy in hits:
+        enemy.hp -= 1
+
+    enemies.update()
+    bullets.update()
+
+    for t in towers:
+        pygame.draw.circle(screen, (70, 70, 70), t.rect.center, t.range, 1)
+
+    towers.draw(screen)
+    enemies.draw(screen)
+    bullets.draw(screen)
+
+    pygame.display.flip()
+    clock.tick(60)
+
+pygame.quit()
